@@ -93,9 +93,13 @@ class TravelState(TypedDict, total=False):
     approval_request: str
     approved: bool
     human_feedback: str
+    revision_count: int
     final_response: str
 
     llm_calls: int
+
+
+MAX_REVISIONS = 3
 
 
 # =========================
@@ -366,6 +370,36 @@ def flight_agent(state: TravelState):
     }
 
 
+def _format_hotel_results(raw: Any) -> str:
+    """Convert raw Tavily MCP JSON/list output into clean Markdown."""
+    payload = raw
+    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+        payload = payload[0].get("text", payload)
+
+    if isinstance(payload, str):
+        stripped = payload.strip()
+        if stripped.startswith("{") or stripped.startswith("["):
+            try:
+                payload = json.loads(stripped)
+            except Exception:
+                return _clip(stripped, 2200)
+        else:
+            return _clip(stripped, 2200)
+
+    if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+        lines = ["## Recommended Stays & Neighborhood Guides\n"]
+        for idx, item in enumerate(payload["results"][:5], start=1):
+            title = str(item.get("title") or f"Option {idx}").strip()
+            url = str(item.get("url") or "").strip()
+            content = str(item.get("content") or "").strip()
+            snippet = content[:450].rstrip() + ("..." if len(content) > 450 else "")
+            header = f"### {idx}. [{title}]({url})" if url else f"### {idx}. {title}"
+            lines.append(f"{header}\n{snippet}\n")
+        return "\n".join(lines)
+
+    return _clip(str(payload), 2200)
+
+
 # =========================
 # Hotel Agent - original behavior kept
 # =========================
@@ -376,10 +410,10 @@ def hotel_agent(state: TravelState):
     )
 
     try:
-        hotel_results = _clip(
-            asyncio.run(tavily_mcp_search(query)),
-            2200,
+        raw_hotels = asyncio.run(
+            tavily_mcp_search(query)
         )
+        hotel_results = _format_hotel_results(raw_hotels)
 
     except Exception as exc:
         print(
@@ -507,6 +541,18 @@ If exact live prices are unavailable, clearly label estimates as approximate.
 # Itinerary Agent - original behavior extended with selected results
 # =========================
 def itinerary_agent(state: TravelState):
+    feedback = str(state.get("human_feedback", "") or "").strip()
+    previous_draft = _clip(state.get("itinerary", ""), 2000)
+    revision_block = ""
+    if feedback and previous_draft:
+        revision_block = f"""
+Previous Draft Itinerary:
+{previous_draft}
+
+User Revision Feedback (MUST apply these changes):
+{feedback}
+"""
+
     prompt = f"""
 Create a complete travel itinerary.
 
@@ -526,8 +572,8 @@ Weather Results:
 {_clip(state.get('weather_results', ''), 1000)}
 
 Budget Results:
-{state.get('budget_results', '')}
-
+{_clip(state.get('budget_results', ''), 1200)}
+{revision_block}
 Make the itinerary practical, budget-aware, and easy to follow.
 Create a clear draft that is ready for human review.
 """
@@ -539,10 +585,19 @@ Create a clear draft that is ready for human review.
         ]
     )
 
-    approval_request = (
-        "Please review the generated draft itinerary. Approve it to create the "
-        "final polished plan, or provide feedback for revision."
-    )
+    revision_count = state.get("revision_count", 0)
+    if revision_count >= MAX_REVISIONS:
+        approval_request = (
+            f"Final revision ({revision_count}/{MAX_REVISIONS}) ready. "
+            "No further revisions are available on this thread — click Approve & Finalize to submit, "
+            "or start a New Trip with your finalised prompt to add more input."
+        )
+    else:
+        remaining = MAX_REVISIONS - revision_count
+        approval_request = (
+            f"Review the draft itinerary ({remaining} revision(s) remaining). "
+            "Approve it to generate the final plan, or provide feedback to revise."
+        )
 
     return {
         "itinerary": response.content,
@@ -556,6 +611,9 @@ Create a clear draft that is ready for human review.
 # Human-in-the-Loop approval
 # =========================
 def human_approval_agent(state: TravelState):
+    revision_count = state.get("revision_count", 0)
+    can_revise = revision_count < MAX_REVISIONS
+
     # Do not wrap interrupt() in try/except. LangGraph uses it to pause execution.
     review = interrupt(
         {
@@ -564,6 +622,9 @@ def human_approval_agent(state: TravelState):
             "approval_request": state.get("approval_request", ""),
             "selected_agents": state.get("selected_agents", []),
             "supervisor_reasoning": state.get("supervisor_reasoning", ""),
+            "revision_count": revision_count,
+            "max_revisions": MAX_REVISIONS,
+            "can_revise": can_revise,
             "expected_response": {
                 "approved": True,
                 "feedback": "Optional revision feedback",
@@ -574,8 +635,16 @@ def human_approval_agent(state: TravelState):
     approved = bool(review.get("approved", False))
     human_feedback = str(review.get("feedback", "")).strip()
 
+    if not approved and can_revise:
+        return {
+            "approved": False,
+            "human_feedback": human_feedback,
+            "revision_count": revision_count + 1,
+            "messages": [AIMessage(content="Revision requested by user.")],
+        }
+
     return {
-        "approved": approved,
+        "approved": True,
         "human_feedback": human_feedback,
         "messages": [AIMessage(content="Human approval step completed.")],
     }
@@ -726,8 +795,18 @@ graph.add_conditional_edges(
     "budget_agent", route_after_agent("budget_agent"), ROUTE_MAP
 )
 
+def route_after_approval(state: TravelState) -> str:
+    if state.get("approved", False):
+        return "final_agent"
+    return "itinerary_agent"
+
+
 graph.add_edge("itinerary_agent", "human_approval")
-graph.add_edge("human_approval", "final_agent")
+graph.add_conditional_edges(
+    "human_approval",
+    route_after_approval,
+    {"itinerary_agent": "itinerary_agent", "final_agent": "final_agent"},
+)
 graph.add_edge("final_agent", END)
 graph.add_edge("guardrail_blocked", END)
 
@@ -803,6 +882,18 @@ def _serialize_result(
         "guardrail_reason": result.get("guardrail_reason", ""),
         "approved": result.get("approved"),
         "human_feedback": result.get("human_feedback", ""),
+        "revision_count": (
+            interrupt_payload.get("revision_count", 0)
+            if interrupt_payload
+            else result.get("revision_count", 0)
+        ),
+        "max_revisions": MAX_REVISIONS,
+        "can_revise": (
+            interrupt_payload.get("can_revise", False)
+            if interrupt_payload
+            else False
+        ),
+        "user_query": result.get("user_query", ""),
         "llm_calls": result.get("llm_calls", 0),
     }
 
@@ -831,6 +922,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
             "approval_request": "",
             "approved": False,
             "human_feedback": "",
+            "revision_count": 0,
             "final_response": "",
             "llm_calls": 0,
         },

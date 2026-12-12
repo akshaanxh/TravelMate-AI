@@ -20,6 +20,8 @@ let latestAnswerMarkdown = "";
 let waitingForApproval = false;
 let loadingTimerInterval = null;
 let loadingStepInterval = null;
+let lastFinalPrompt = "";
+let appliedRevisions = [];
 let currentTabData = {
   plan: "",
   flight: "",
@@ -55,6 +57,8 @@ function resetSession() {
   localStorage.removeItem("travel_thread_id");
   latestAnswerMarkdown = "";
   waitingForApproval = false;
+  lastFinalPrompt = "";
+  appliedRevisions = [];
   currentTabData = { plan: "", flight: "", hotel: "", weather: "", budget: "" };
 
   document.getElementById("userInput").value = "";
@@ -62,8 +66,17 @@ function resetSession() {
   document.getElementById("resultSection").classList.add("hidden");
   document.getElementById("approvalSection").classList.add("hidden");
   document.getElementById("loadingSection").classList.add("hidden");
+  document.getElementById("restartBanner").classList.add("hidden");
   hideError();
   document.getElementById("userInput").focus();
+}
+
+function restartWithFinalPrompt() {
+  const combined = appliedRevisions.length
+    ? `${lastFinalPrompt} (Revisions: ${appliedRevisions.join("; ")})`
+    : lastFinalPrompt;
+  resetSession();
+  setPrompt(combined);
 }
 
 function startLoadingProgress(mode = "draft") {
@@ -255,8 +268,9 @@ function showResult(answer, threadId, isDraft = false, data = {}) {
   }
 
   renderMarkdown(resultBox, latestAnswerMarkdown);
-  threadInfo.textContent = `Thread ID: ${threadId}`;
+  threadInfo.textContent = `THREAD: ${threadId}`;
   resultTitle.textContent = isDraft ? "Draft Travel Plan (Awaiting Approval)" : "Your Final AI Travel Plan";
+  document.getElementById("restartBanner").classList.toggle("hidden", isDraft);
   resultSection.classList.remove("hidden");
 
   resultSection.scrollIntoView({
@@ -269,6 +283,22 @@ function showApproval(data) {
   waitingForApproval = true;
   const section = document.getElementById("approvalSection");
   const approvalRequest = document.getElementById("approvalRequest");
+  const revisionPill = document.getElementById("revisionPill");
+  const feedbackInput = document.getElementById("approvalFeedback");
+  const reviseBtn = document.getElementById("reviseBtn");
+
+  const revCount = data.revision_count ?? 0;
+  const maxRev = data.max_revisions ?? 3;
+  const canRevise = data.can_revise !== false && revCount < maxRev;
+
+  revisionPill.textContent = canRevise
+    ? `REVISION ${revCount} / ${maxRev}`
+    : `FINAL REVISION (${revCount} / ${maxRev}) — SUBMIT ONLY`;
+
+  feedbackInput.value = "";
+  feedbackInput.classList.toggle("hidden", !canRevise);
+  reviseBtn.classList.toggle("hidden", !canRevise);
+
   approvalRequest.textContent = data.approval_request ||
     "Approve the draft or provide feedback before the final plan is generated.";
   section.classList.remove("hidden");
@@ -331,6 +361,8 @@ async function sendMessage() {
 
     currentThreadId = data.thread_id;
     localStorage.setItem("travel_thread_id", currentThreadId);
+    lastFinalPrompt = data.user_query || message;
+    appliedRevisions = [];
 
     showWorkflow(data);
 
@@ -386,9 +418,19 @@ async function submitApproval(approved) {
       throw new Error(data.error || "Could not resume the travel workflow.");
     }
 
+    if (!approved && feedback) {
+      appliedRevisions.push(feedback);
+    }
+
     showWorkflow(data);
-    hideApproval();
-    showResult(data.answer, data.thread_id, false, data);
+
+    if (data.requires_approval) {
+      showResult(data.itinerary || data.answer, data.thread_id, true, data);
+      showApproval(data);
+    } else {
+      hideApproval();
+      showResult(data.answer, data.thread_id, false, data);
+    }
   } catch (error) {
     showError(error.message);
   } finally {
@@ -421,7 +463,7 @@ function copyResult() {
 
 function downloadPDF() {
   const pdfContent = document.getElementById("pdfContent");
-  const resultBox = document.getElementById("resultBox");
+  const pdfMeta = document.getElementById("pdfMeta");
 
   if (!latestAnswerMarkdown || !pdfContent) {
     showError("No travel plan available to download.");
@@ -434,13 +476,20 @@ function downloadPDF() {
     switchTab("plan", firstTabBtn);
   }
 
+  if (pdfMeta) {
+    const dateStr = new Date().toLocaleDateString();
+    pdfMeta.textContent = `${currentThreadId || "DISPATCH"} • ${dateStr}`;
+  }
+
+  pdfContent.classList.add("pdf-exporting");
+
   const downloadBtn = document.querySelector(".download-btn");
   const oldText = downloadBtn.textContent;
-  downloadBtn.textContent = "Preparing PDF...";
+  downloadBtn.textContent = "PREPARING PDF...";
   downloadBtn.disabled = true;
 
   const options = {
-    margin: 0.5,
+    margin: [0.4, 0.4, 0.4, 0.4],
     filename: "tripmate-ai-travel-plan.pdf",
     image: {
       type: "jpeg",
@@ -449,6 +498,7 @@ function downloadPDF() {
     html2canvas: {
       scale: 2,
       useCORS: true,
+      scrollY: 0,
       backgroundColor: "#ffffff"
     },
     jsPDF: {
@@ -457,7 +507,7 @@ function downloadPDF() {
       orientation: "portrait"
     },
     pagebreak: {
-      mode: ["avoid-all", "css", "legacy"]
+      mode: ["css", "legacy"]
     }
   };
 
@@ -466,10 +516,12 @@ function downloadPDF() {
     .from(pdfContent)
     .save()
     .then(() => {
+      pdfContent.classList.remove("pdf-exporting");
       downloadBtn.textContent = oldText;
       downloadBtn.disabled = false;
     })
     .catch(() => {
+      pdfContent.classList.remove("pdf-exporting");
       downloadBtn.textContent = oldText;
       downloadBtn.disabled = false;
       showError("Could not download PDF.");

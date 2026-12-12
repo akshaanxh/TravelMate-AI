@@ -601,12 +601,120 @@ textarea::placeholder {
   padding: 28px;
 }
 
-.pdf-title {
+.pdf-banner {
   display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  background: #f6f1e7;
+  border: 2px solid #141414;
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 #141414;
+}
+
+.pdf-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pdf-logo-tag {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #ff4d29;
+  color: #ffffff;
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  border: 2px solid #141414;
+  border-radius: 8px;
+}
+
+.pdf-brand {
   font-family: "Syne", sans-serif;
+  font-weight: 800;
+  font-size: 1.15rem;
   color: #141414;
-  font-size: 1.8rem;
-  margin-bottom: 18px;
+}
+
+.pdf-sub,
+.pdf-meta {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #57534e;
+  letter-spacing: 0.08em;
+}
+
+.paper-sheet.pdf-exporting {
+  border: none;
+  border-radius: 0;
+  padding: 12px 16px;
+  background: #ffffff;
+  color: #141414;
+}
+
+.paper-sheet.pdf-exporting .pdf-banner {
+  display: flex;
+}
+
+.result-box h1,
+.result-box h2,
+.result-box h3,
+.result-box tr,
+.result-box blockquote {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.result-box {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.restart-banner {
+  margin-top: 18px;
+  padding: 16px 20px;
+  background: var(--surface-alt);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.restart-banner p {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.gate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.gate-top .gate-badge {
+  margin-bottom: 0;
+}
+
+.revision-pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
 }
 
 .result-box {
