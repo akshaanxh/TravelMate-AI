@@ -65,6 +65,7 @@ llm = ChatGroq(
     api_key=GROQ_API_KEY,
     timeout=25,
     max_retries=1,
+    max_tokens=1400,
 )
 
 # =========================
@@ -115,6 +116,14 @@ AGENT_ORDER = [
     "budget_agent",
     "itinerary_agent",
 ]
+
+
+def _clip(value: Any, max_chars: int = 1500) -> str:
+    """Truncate long agent/MCP outputs so prompts stay within TPM limits."""
+    text = str(value or "").strip()
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars].rstrip() + "\n...[truncated]"
 
 
 def _llm_text(system_prompt: str, user_prompt: str) -> str:
@@ -336,8 +345,8 @@ def flight_agent(state: TravelState):
 
         prompt = FLIGHT_AGENT_PROMPT.format(
             query=query,
-            airport_data=str(airports)[:3000],
-            airline_data=str(airlines)[:3000],
+            airport_data=_clip(airports, 1200),
+            airline_data=_clip(airlines, 1200),
         )
 
         response = llm.invoke(
@@ -367,8 +376,9 @@ def hotel_agent(state: TravelState):
     )
 
     try:
-        hotel_results = asyncio.run(
-            tavily_mcp_search(query)
+        hotel_results = _clip(
+            asyncio.run(tavily_mcp_search(query)),
+            2200,
         )
 
     except Exception as exc:
@@ -462,13 +472,13 @@ Trip Constraints:
 {state.get('trip_constraints', {})}
 
 Flight Results:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 1200)}
 
 Hotel Results:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 1200)}
 
 Weather Results:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 1000)}
 
 Return:
 1. Estimated cost categories
@@ -507,13 +517,13 @@ Trip Constraints:
 {state.get('trip_constraints', {})}
 
 Flight Results:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 1200)}
 
 Hotel Results:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 1200)}
 
 Weather Results:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 1000)}
 
 Budget Results:
 {state.get('budget_results', '')}
@@ -598,19 +608,19 @@ Supervisor Constraints:
 {state.get('trip_constraints', {})}
 
 Flights:
-{state.get('flight_results', '')}
+{_clip(state.get('flight_results', ''), 900)}
 
 Hotels:
-{state.get('hotel_results', '')}
+{_clip(state.get('hotel_results', ''), 900)}
 
 Weather:
-{state.get('weather_results', '')}
+{_clip(state.get('weather_results', ''), 700)}
 
 Budget Analysis:
-{state.get('budget_results', '')}
+{_clip(state.get('budget_results', ''), 900)}
 
 Draft Itinerary:
-{state.get('itinerary', '')}
+{_clip(state.get('itinerary', ''), 2400)}
 
 Format the final answer beautifully using these sections:
 1. Trip Summary
