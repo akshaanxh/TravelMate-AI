@@ -15,8 +15,15 @@
 <br />
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/akshaanxh/TravelMate-AI)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-travelmate--ai--ug6c.onrender.com-FF4D29?style=for-the-badge)](https://travelmate-ai-ug6c.onrender.com/)
 
 </div>
+
+---
+
+## 🌐 Live App
+
+Try **TripMate AI** live on Render: **https://travelmate-ai-ug6c.onrender.com/**
 
 ---
 
@@ -33,12 +40,13 @@ Users enter a natural-language travel request (e.g., *"Plan a complete 7-day Jap
 - **🛡️ Input Guardrail** — Automatically screens incoming prompts to ensure they are travel-related and safe, gracefully blocking off-topic or harmful requests.
 - **🧠 Dynamic Supervisor Routing** — Extracts structured trip constraints (`destination`, `origin`, `duration`, `budget`, `travel_style`, `special_preferences`) and selects only the specialist agents required for the query.
 - **🔌 Multi-Server MCP Integration** — Connects to three independent MCP servers via `langchain-mcp-adapters`:
-  - **Tavily MCP** (`streamable_http`) for live hotel & destination web search (with DuckDuckGo fallback).
+  - **Tavily MCP** (`streamable_http`) for live hotel & destination web search (formatted into clean Markdown, with DuckDuckGo fallback).
   - **AviationStack MCP** (`stdio` via `uvx`) for airport and airline data (with built-in mock fallback).
   - **Custom Weather MCP** (`stdio`, `custom_weather_mcp_server.py`) using **Open-Meteo** for real-time weather and hourly forecasts (no API key required).
-- **⏸️ Human-in-the-Loop (HITL) Approval** — Pauses graph execution using LangGraph `interrupt()` so the user can review the draft itinerary, approve it, or submit revision feedback before the final plan is generated.
+- **🔁 Iterative Human-in-the-Loop (HITL) Approval** — Pauses graph execution using LangGraph `interrupt()` so the user can review the draft itinerary and request up to **3 revisions** (`itinerary_agent` ⇄ `human_approval`) before finalizing, with a one-click **Restart With Finalised Prompt** flow after completion.
+- **🤖 Automatic Groq Model Resolution** — Queries `/v1/models` at startup to select the best accessible chat model for your `GROQ_API_KEY` (or uses `GROQ_MODEL` if set), with context clipping to stay within free-tier TPM limits.
 - **💾 Persistent State Checkpointing** — Uses `PostgresSaver` (`langgraph-checkpoint-postgres`) when `DATABASE_URL` is provided, and automatically falls back to `MemorySaver` for local development.
-- **🎨 Modern Web UI** — Clean FastAPI + Jinja2 frontend featuring quick-start prompts, live supervisor execution chips, Markdown rendering (`marked.js`), one-click clipboard copy, and **PDF export** (`html2pdf.js`).
+- **🎨 Swiss-Editorial Flight-Dispatch UI** — Dual Light/Dark theme (`Syne` + `JetBrains Mono` + `Plus Jakarta Sans`), live 4-step pipeline telemetry, Supervisor Manifest with extracted `trip_constraints` pills, specialist breakdown tabs (`Full Plan`, `Flights`, `Hotels`, `Weather`, `Budget`), and branded **Editorial PDF Dossier** export (`html2pdf.js`).
 
 ---
 
@@ -62,8 +70,9 @@ flowchart TD
     B --> I
 
     I --> HITL[👤 Human Approval<br/>LangGraph interrupt]
-    HITL -->|Approve or Revise| FA[✨ Final Agent<br/>7-Section Polished Plan]
-    FA --> END2([Return Final Plan & PDF Export])
+    HITL -->|Revise, up to 3x| I
+    HITL -->|Approve or Max Revisions| FA[✨ Final Agent<br/>7-Section Polished Plan]
+    FA --> END2([Return Final Plan & PDF Dossier])
 ```
 
 ---
@@ -82,6 +91,7 @@ TravelMate-AI/
 │   ├── script.js                  # Frontend state management, API calls, Markdown & PDF rendering
 │   └── style.css                  # Responsive glassmorphic styling
 ├── Dockerfile                     # Container image (python:3.11-slim, port 8000)
+├── render.yaml                    # Render Blueprint (Docker web service + free PostgreSQL)
 ├── requirements.txt               # Pinned Python dependencies
 ├── demo.excalidraw                # Architecture diagram source
 └── LICENSE                        # Repository license
@@ -95,7 +105,8 @@ Create a `.env` file in the project root (never commit `.env` to Git):
 
 | Variable | Required | Description |
 | :--- | :---: | :--- |
-| `GROQ_API_KEY` | **Yes** | Groq API key for `llama-3.3-70b-versatile` |
+| `GROQ_API_KEY` | **Yes** | Groq API key (auto-detects best accessible chat model via `/v1/models`) |
+| `GROQ_MODEL` | Optional | Override the auto-detected Groq model ID |
 | `DATABASE_URL` | Optional | PostgreSQL connection string for persistent LangGraph checkpoints (falls back to in-memory `MemorySaver` if omitted) |
 | `TAVILY_API_KEY` | Optional | Tavily API key for live hotel search (falls back to DuckDuckGo if omitted) |
 | `AVIATION_STACK_API_KEY` | Optional | AviationStack API key for live airport/airline MCP data (also accepts `AVIATIONSTACK_API_KEY`; falls back to mock data if omitted) |
