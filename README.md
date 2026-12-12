@@ -12,6 +12,10 @@
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 [![License](https://img.shields.io/badge/License-See%20LICENSE-lightgrey?style=for-the-badge)](LICENSE)
 
+<br />
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/akshaanxh/TravelMate-AI)
+
 </div>
 
 ---
@@ -199,7 +203,7 @@ Then visit **http://localhost:8000**.
 
 TripMate AI includes a production `Dockerfile` exposing port `8000` (`uvicorn app:app --host 0.0.0.0 --port 8000`), making it easy to deploy on any container-friendly platform:
 
-- **Render** (Web Service via Docker + managed Render PostgreSQL for `DATABASE_URL`)
+- **Render (1-Click Blueprint):** Includes [`render.yaml`](render.yaml) to provision the Docker Web Service (`travelmate-ai`) and managed PostgreSQL (`travelmate-db`) automatically — click **Deploy to Render** above or connect `akshaanxh/TravelMate-AI` as a Blueprint.
 - **Railway** / **Fly.io** / **Google Cloud Run** (Docker deploy with `GROQ_API_KEY` set in environment secrets)
 - **Hugging Face Spaces** (Docker Space on port `7860` or `8000` via `app_port: 8000` in Space metadata)
 
