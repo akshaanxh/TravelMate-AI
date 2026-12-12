@@ -1,3 +1,20 @@
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  html.setAttribute("data-theme", next);
+  localStorage.setItem("tripmate_theme", next);
+  document.getElementById("themeIcon").textContent = next === "dark" ? "☀️" : "🌙";
+}
+
+(function initTheme() {
+  const saved = localStorage.getItem("tripmate_theme") || "light";
+  document.documentElement.setAttribute("data-theme", saved);
+  const icon = document.getElementById("themeIcon");
+  if (icon) {
+    icon.textContent = saved === "dark" ? "☀️" : "🌙";
+  }
+})();
+
 let currentThreadId = localStorage.getItem("travel_thread_id") || null;
 let latestAnswerMarkdown = "";
 let waitingForApproval = false;
@@ -54,7 +71,7 @@ function startLoadingProgress(mode = "draft") {
   const loadingTitle = document.getElementById("loadingTitle");
   const loadingSubtitle = document.getElementById("loadingSubtitle");
   const loadingTimer = document.getElementById("loadingTimer");
-  const steps = document.querySelectorAll("#pipelineSteps .pipeline-step");
+  const steps = document.querySelectorAll("#pipelineSteps .pipeline-node");
 
   if (mode === "approval") {
     loadingTitle.textContent = "Finalizing your travel plan...";
@@ -186,10 +203,10 @@ function showWorkflow(data) {
   constraintsRow.classList.toggle("hidden", !hasConstraints);
 
   if (data.guardrail_allowed === false) {
-    guardrailBadge.textContent = "Guardrail blocked";
+    guardrailBadge.textContent = "GUARDRAIL: BLOCKED";
     guardrailBadge.classList.add("blocked");
   } else {
-    guardrailBadge.textContent = "Guardrail passed";
+    guardrailBadge.textContent = "GUARDRAIL: PASSED";
     guardrailBadge.classList.remove("blocked");
   }
 

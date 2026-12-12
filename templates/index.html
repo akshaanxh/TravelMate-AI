@@ -1,130 +1,156 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TripMate AI — Multi-Agent Travel Planner</title>
+  <title>TripMate AI — Multi-Agent Travel Dispatch</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <div class="page-bg">
-    <div class="gradient-circle circle-1"></div>
-    <div class="gradient-circle circle-2"></div>
-    <div class="gradient-circle circle-3"></div>
-  </div>
+  <div class="canvas-grid" aria-hidden="true"></div>
 
-  <header class="top-nav">
-    <div class="nav-brand">
-      <span class="brand-icon">✈️</span>
-      <span class="brand-name">TripMate AI</span>
-    </div>
-    <div class="nav-actions">
-      <button id="newTripBtn" class="new-trip-btn" onclick="resetSession()" title="Start a fresh trip thread">
-        + New Trip
-      </button>
-      <div id="healthPill" class="status-pill">
-        <span class="status-dot"></span>
-        <span id="healthText">Online</span>
+  <header class="top-bar">
+    <div class="brand-lockup">
+      <span class="brand-tag">TM</span>
+      <div class="brand-text">
+        <span class="brand-name">TRIPMATE.AI</span>
+        <span class="brand-sub">LANGGRAPH // MCP DISPATCH</span>
       </div>
+    </div>
+
+    <div class="top-actions">
+      <div id="healthPill" class="telemetry-pill" title="API Status">
+        <span class="pulse-dot"></span>
+        <span id="healthText">ONLINE</span>
+      </div>
+      <button id="newTripBtn" class="action-pill" onclick="resetSession()" title="Start a fresh trip thread">
+        + NEW TRIP
+      </button>
+      <button id="themeToggleBtn" class="icon-pill" onclick="toggleTheme()" title="Toggle Light / Dark Mode" aria-label="Toggle color theme">
+        <span id="themeIcon">🌙</span>
+      </button>
     </div>
   </header>
 
-  <main class="app-container">
-    <section class="hero-section">
-      <div class="badge">
-        LangGraph • MCP • Supervisor • Guardrails • HITL
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-kicker">
+        <span>FLIGHT</span>
+        <span class="kicker-sep">•</span>
+        <span>STAYS</span>
+        <span class="kicker-sep">•</span>
+        <span>WEATHER</span>
+        <span class="kicker-sep">•</span>
+        <span>BUDGET</span>
+        <span class="kicker-sep">•</span>
+        <span>HITL REVIEW</span>
       </div>
-      <h1>Plan Your Perfect Trip with AI</h1>
-      <p>
-        Multi-agent orchestration for flights, hotels, live weather, and budget feasibility —
-        with Human-in-the-Loop review before your final itinerary is generated.
+      <h1>Your AI travel desk,<br><span class="accent-underline">built like a flight deck.</span></h1>
+      <p class="hero-lead">
+        Drop a natural-language brief. Our Supervisor routes specialist MCP agents,
+        pauses for your sign-off, and compiles a print-ready itinerary.
       </p>
     </section>
 
-    <section class="planner-card">
-      <div class="card-header">
-        <div>
-          <h2>Where do you want to go?</h2>
-          <p>
-            Describe your destination, origin, trip length, budget, or travel style.
-          </p>
+    <section class="ticket-card">
+      <div class="ticket-header">
+        <div class="ticket-title-group">
+          <span class="mono-label">DISPATCH TERMINAL // 01</span>
+          <h2>Where are we heading?</h2>
         </div>
-        <span class="shortcut-hint">Ctrl + Enter to submit</span>
+        <span class="shortcut-badge">CTRL + ENTER</span>
       </div>
 
-      <div class="input-area">
-        <textarea
-          id="userInput"
-          placeholder="Example: Plan a complete 7-day Japan trip from Bangladesh including flights, hotels, and sightseeing under 2 lakhs..."
-        ></textarea>
-        <button id="sendBtn" onclick="sendMessage()">
-          <span id="btnText">Generate Draft</span>
-          <span id="btnLoader" class="loader hidden"></span>
-        </button>
-      </div>
+      <div class="ticket-body">
+        <div class="preset-strip">
+          <span class="mono-label preset-caption">PRESETS:</span>
+          <button class="preset-chip" onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">
+            TYO // Japan 7D
+          </button>
+          <button class="preset-chip" onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">
+            DXB // Dubai 5D
+          </button>
+          <button class="preset-chip" onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">
+            BKK // Thailand 7D
+          </button>
+          <button class="preset-chip" onclick="setPrompt('Give me all country flight info.')">
+            INTL // Global Flights
+          </button>
+        </div>
 
-      <div class="quick-prompts">
-        <span class="quick-label">Try:</span>
-        <button onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">
-          🇯🇵 Japan (7 days)
-        </button>
-        <button onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">
-          🇦🇪 Dubai (5 days)
-        </button>
-        <button onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">
-          🇹🇭 Thailand (7 days)
-        </button>
-        <button onclick="setPrompt('Give me all country flight info.')">
-          🛫 Global Flights
-        </button>
+        <div class="composer-grid">
+          <textarea
+            id="userInput"
+            placeholder="e.g. Plan a 7-day Japan trip from Dhaka including flights, mid-range hotels, and must-see spots under 2 lakhs..."
+          ></textarea>
+          <button id="sendBtn" class="dispatch-btn" onclick="sendMessage()">
+            <span id="btnText">DISPATCH →</span>
+            <span id="btnLoader" class="loader hidden"></span>
+          </button>
+        </div>
       </div>
     </section>
 
-    <section id="loadingSection" class="loading-section hidden">
-      <div class="loading-header">
-        <div class="loading-title-group">
-          <span class="loader"></span>
+    <section id="loadingSection" class="telemetry-card hidden">
+      <div class="telemetry-top">
+        <div class="telemetry-status">
+          <span class="loader loader-dark"></span>
           <div>
             <h3 id="loadingTitle">Orchestrating specialist agents...</h3>
             <p id="loadingSubtitle">Supervisor is validating your request and routing tasks.</p>
           </div>
         </div>
-        <span id="loadingTimer" class="loading-timer">0s</span>
+        <span id="loadingTimer" class="timer-badge">0s</span>
       </div>
-      <div class="pipeline-steps" id="pipelineSteps">
-        <div class="pipeline-step active" data-step="0">🛡️ Guardrail & Supervisor</div>
-        <div class="pipeline-step" data-step="1">✈️ Flights & 🏨 Hotels</div>
-        <div class="pipeline-step" data-step="2">🌦️ Weather & 💰 Budget</div>
-        <div class="pipeline-step" data-step="3">🗓️ Drafting Plan</div>
+      <div class="pipeline-track" id="pipelineSteps">
+        <div class="pipeline-node active" data-step="0">
+          <span class="node-num">01</span>
+          <span>GUARDRAIL &amp; ROUTER</span>
+        </div>
+        <div class="pipeline-node" data-step="1">
+          <span class="node-num">02</span>
+          <span>FLIGHTS &amp; HOTELS</span>
+        </div>
+        <div class="pipeline-node" data-step="2">
+          <span class="node-num">03</span>
+          <span>WEATHER &amp; BUDGET</span>
+        </div>
+        <div class="pipeline-node" data-step="3">
+          <span class="node-num">04</span>
+          <span>DRAFT ITINERARY</span>
+        </div>
       </div>
     </section>
 
-    <section id="workflowSection" class="workflow-section hidden">
-      <div class="workflow-header">
+    <section id="workflowSection" class="manifest-card hidden">
+      <div class="manifest-header">
         <div>
-          <span class="eyebrow">Supervisor Agent</span>
+          <span class="mono-label">SUPERVISOR MANIFEST</span>
           <h2>Execution Plan</h2>
         </div>
-        <span id="guardrailBadge" class="guardrail-badge">Guardrail passed</span>
+        <span id="guardrailBadge" class="guardrail-pill">GUARDRAIL: PASSED</span>
       </div>
-      <p id="supervisorReasoning" class="supervisor-reasoning"></p>
+      <p id="supervisorReasoning" class="manifest-reasoning"></p>
       <div id="constraintsRow" class="constraints-row hidden"></div>
       <div id="agentChips" class="agent-chips"></div>
     </section>
 
-    <section id="resultSection" class="result-section hidden">
-      <div class="result-header">
+    <section id="resultSection" class="dossier-card hidden">
+      <div class="dossier-header">
         <div>
+          <span class="mono-label" id="threadInfo">THREAD: -</span>
           <h2 id="resultTitle">Your AI Travel Plan</h2>
-          <p id="threadInfo">Thread ID: -</p>
         </div>
-        <div class="result-actions">
-          <button class="copy-btn" onclick="copyResult()">Copy</button>
-          <button class="download-btn" onclick="downloadPDF()">Download PDF</button>
+        <div class="dossier-actions">
+          <button class="secondary-btn copy-btn" onclick="copyResult()">COPY TEXT</button>
+          <button class="primary-btn download-btn" onclick="downloadPDF()">EXPORT PDF</button>
         </div>
       </div>
 
-      <div id="resultTabs" class="result-tabs hidden">
+      <div id="resultTabs" class="dossier-tabs hidden">
         <button class="tab-btn active" onclick="switchTab('plan', this)">📋 Full Plan</button>
         <button class="tab-btn" id="tabFlight" onclick="switchTab('flight', this)">✈️ Flights</button>
         <button class="tab-btn" id="tabHotel" onclick="switchTab('hotel', this)">🏨 Hotels</button>
@@ -132,43 +158,45 @@
         <button class="tab-btn" id="tabBudget" onclick="switchTab('budget', this)">💰 Budget</button>
       </div>
 
-      <div id="pdfContent" class="pdf-content">
-        <h1 class="pdf-title">AI Travel Plan</h1>
+      <div id="pdfContent" class="paper-sheet">
+        <h1 class="pdf-title">TripMate AI — Travel Itinerary</h1>
         <div id="resultBox" class="result-box"></div>
       </div>
     </section>
 
-    <section id="approvalSection" class="approval-section hidden">
-      <div class="approval-icon">👤</div>
-      <div class="approval-content">
-        <span class="eyebrow">Human-in-the-Loop</span>
-        <h2>Review the draft itinerary</h2>
+    <section id="approvalSection" class="gate-card hidden">
+      <div class="gate-badge">GATE CHECK</div>
+      <div class="gate-body">
+        <span class="mono-label">HUMAN-IN-THE-LOOP // SIGN-OFF REQUIRED</span>
+        <h2>Review Draft Itinerary</h2>
         <p id="approvalRequest">
-          Approve the draft or provide feedback before the final plan is generated.
+          Approve this draft to generate the final 7-section plan, or add revision notes below.
         </p>
 
         <textarea
           id="approvalFeedback"
-          class="feedback-input"
-          placeholder="Add revision feedback, e.g., reduce the hotel cost and add one free day for shopping..."
+          class="gate-input"
+          placeholder="Optional revision notes (e.g. switch to budget hotels in Shinjuku and add a free shopping day)..."
         ></textarea>
 
-        <div class="approval-actions">
+        <div class="gate-actions">
           <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
-            ✅ Approve & Generate Final
+            ✓ APPROVE &amp; FINALIZE
           </button>
           <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
-            ✏️ Revise Using Feedback
+            ↻ REVISE WITH FEEDBACK
           </button>
         </div>
       </div>
     </section>
 
-    <section id="errorBox" class="error-box hidden"></section>
+    <section id="errorBox" class="error-banner hidden"></section>
   </main>
 
-  <footer>
-    Built with FastAPI, LangGraph, Groq, PostgreSQL, Tavily, AviationStack & MCP
+  <footer class="site-footer">
+    <span>TRIPMATE.AI</span>
+    <span>•</span>
+    <span>FASTAPI + LANGGRAPH + GROQ + MCP + POSTGRESQL</span>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
