@@ -27,6 +27,7 @@ from langchain_groq import ChatGroq
 
 
 from mcp_client import (
+    GROQ_MODEL,
     tavily_mcp_search,
     aviation_mcp_call,
     extract_destination,
@@ -57,10 +58,8 @@ if not GROQ_API_KEY:
     raise ValueError("GROQ_API_KEY is missing. Please add it to your .env file.")
 
 # =========================
-# LLM - configurable via GROQ_MODEL
+# LLM - resolved dynamically from accessible Groq models
 # =========================
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
-
 llm = ChatGroq(
     model=GROQ_MODEL,
     api_key=GROQ_API_KEY,

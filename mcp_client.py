@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import certifi
+import requests
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -66,7 +67,52 @@ def _subprocess_env(**updates: str | None) -> dict[str, str]:
 # LLM
 # =========================================================
 
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+def resolve_groq_model(api_key: str, preferred: str | None = None) -> str:
+    """Resolve an accessible Groq chat model for the given API key."""
+    candidate = (preferred or os.getenv("GROQ_MODEL") or "").strip()
+    try:
+        resp = requests.get(
+            "https://api.groq.com/openai/v1/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        models = [
+            m.get("id", "")
+            for m in resp.json().get("data", [])
+            if m.get("id")
+        ]
+        if candidate and candidate in models:
+            return candidate
+
+        excluded = ("whisper", "orpheus", "tts", "guard", "safeguard", "embed")
+        chat_models = [
+            m for m in models if not any(token in m.lower() for token in excluded)
+        ]
+        if chat_models:
+            priority_prefixes = (
+                "llama-3.3-70b",
+                "llama-3.1-8b",
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+                "meta-llama/llama-4",
+                "qwen",
+                "deepseek",
+                "gemma",
+            )
+            for prefix in priority_prefixes:
+                match = next((m for m in chat_models if prefix in m.lower()), None)
+                if match:
+                    return match
+            return chat_models[0]
+    except Exception as exc:
+        print(f"Groq model auto-detection failed ({exc}); using fallback.")
+
+    return candidate or "llama-3.1-8b-instant"
+
+
+GROQ_MODEL = resolve_groq_model(_require_env("GROQ_API_KEY", GROQ_API_KEY))
+print(f"Using Groq model: {GROQ_MODEL}")
 
 llm = ChatGroq(
     model=GROQ_MODEL,
