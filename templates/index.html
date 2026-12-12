@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TripMate AI</title>
+  <title>TripMate AI — Multi-Agent Travel Planner</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -13,15 +13,31 @@
     <div class="gradient-circle circle-3"></div>
   </div>
 
+  <header class="top-nav">
+    <div class="nav-brand">
+      <span class="brand-icon">✈️</span>
+      <span class="brand-name">TripMate AI</span>
+    </div>
+    <div class="nav-actions">
+      <button id="newTripBtn" class="new-trip-btn" onclick="resetSession()" title="Start a fresh trip thread">
+        + New Trip
+      </button>
+      <div id="healthPill" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="healthText">Online</span>
+      </div>
+    </div>
+  </header>
+
   <main class="app-container">
     <section class="hero-section">
       <div class="badge">
-        ✈️ TripMate AI — LangGraph, MCP, Supervisor, Guardrails & HITL
+        LangGraph • MCP • Supervisor • Guardrails • HITL
       </div>
       <h1>Plan Your Perfect Trip with AI</h1>
       <p>
-        Search flights, discover hotels, check weather, assess your budget,
-        and review the AI-generated draft before the final itinerary is created.
+        Multi-agent orchestration for flights, hotels, live weather, and budget feasibility —
+        with Human-in-the-Loop review before your final itinerary is generated.
       </p>
     </section>
 
@@ -30,19 +46,16 @@
         <div>
           <h2>Where do you want to go?</h2>
           <p>
-            Example: Plan a complete 7 days Japan trip from Bangladesh under 2 lakhs.
+            Describe your destination, origin, trip length, budget, or travel style.
           </p>
         </div>
-        <div class="status-pill">
-          <span class="status-dot"></span>
-          Online
-        </div>
+        <span class="shortcut-hint">Ctrl + Enter to submit</span>
       </div>
 
       <div class="input-area">
         <textarea
           id="userInput"
-          placeholder="Plan a complete 7 days Japan trip including flights, hotels and sightseeing under 2 lakhs..."
+          placeholder="Example: Plan a complete 7-day Japan trip from Bangladesh including flights, hotels, and sightseeing under 2 lakhs..."
         ></textarea>
         <button id="sendBtn" onclick="sendMessage()">
           <span id="btnText">Generate Draft</span>
@@ -51,18 +64,38 @@
       </div>
 
       <div class="quick-prompts">
+        <span class="quick-label">Try:</span>
         <button onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">
-          Japan Trip
+          🇯🇵 Japan (7 days)
         </button>
         <button onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">
-          Dubai Trip
+          🇦🇪 Dubai (5 days)
         </button>
         <button onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">
-          Thailand Trip
+          🇹🇭 Thailand (7 days)
         </button>
         <button onclick="setPrompt('Give me all country flight info.')">
-          Global Flights
+          🛫 Global Flights
         </button>
+      </div>
+    </section>
+
+    <section id="loadingSection" class="loading-section hidden">
+      <div class="loading-header">
+        <div class="loading-title-group">
+          <span class="loader"></span>
+          <div>
+            <h3 id="loadingTitle">Orchestrating specialist agents...</h3>
+            <p id="loadingSubtitle">Supervisor is validating your request and routing tasks.</p>
+          </div>
+        </div>
+        <span id="loadingTimer" class="loading-timer">0s</span>
+      </div>
+      <div class="pipeline-steps" id="pipelineSteps">
+        <div class="pipeline-step active" data-step="0">🛡️ Guardrail & Supervisor</div>
+        <div class="pipeline-step" data-step="1">✈️ Flights & 🏨 Hotels</div>
+        <div class="pipeline-step" data-step="2">🌦️ Weather & 💰 Budget</div>
+        <div class="pipeline-step" data-step="3">🗓️ Drafting Plan</div>
       </div>
     </section>
 
@@ -75,6 +108,7 @@
         <span id="guardrailBadge" class="guardrail-badge">Guardrail passed</span>
       </div>
       <p id="supervisorReasoning" class="supervisor-reasoning"></p>
+      <div id="constraintsRow" class="constraints-row hidden"></div>
       <div id="agentChips" class="agent-chips"></div>
     </section>
 
@@ -88,6 +122,14 @@
           <button class="copy-btn" onclick="copyResult()">Copy</button>
           <button class="download-btn" onclick="downloadPDF()">Download PDF</button>
         </div>
+      </div>
+
+      <div id="resultTabs" class="result-tabs hidden">
+        <button class="tab-btn active" onclick="switchTab('plan', this)">📋 Full Plan</button>
+        <button class="tab-btn" id="tabFlight" onclick="switchTab('flight', this)">✈️ Flights</button>
+        <button class="tab-btn" id="tabHotel" onclick="switchTab('hotel', this)">🏨 Hotels</button>
+        <button class="tab-btn" id="tabWeather" onclick="switchTab('weather', this)">🌦️ Weather</button>
+        <button class="tab-btn" id="tabBudget" onclick="switchTab('budget', this)">💰 Budget</button>
       </div>
 
       <div id="pdfContent" class="pdf-content">
@@ -108,15 +150,15 @@
         <textarea
           id="approvalFeedback"
           class="feedback-input"
-          placeholder="Add revision feedback, for example: reduce the hotel cost and add one free day..."
+          placeholder="Add revision feedback, e.g., reduce the hotel cost and add one free day for shopping..."
         ></textarea>
 
         <div class="approval-actions">
           <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">
-            Approve & Generate Final
+            ✅ Approve & Generate Final
           </button>
           <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
-            Revise Using Feedback
+            ✏️ Revise Using Feedback
           </button>
         </div>
       </div>
@@ -126,7 +168,7 @@
   </main>
 
   <footer>
-    Built with FastAPI, LangGraph, Groq, PostgreSQL, Tavily, AviationStack and MCP
+    Built with FastAPI, LangGraph, Groq, PostgreSQL, Tavily, AviationStack & MCP
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>

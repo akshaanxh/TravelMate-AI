@@ -1,6 +1,15 @@
 let currentThreadId = localStorage.getItem("travel_thread_id") || null;
 let latestAnswerMarkdown = "";
 let waitingForApproval = false;
+let loadingTimerInterval = null;
+let loadingStepInterval = null;
+let currentTabData = {
+  plan: "",
+  flight: "",
+  hotel: "",
+  weather: "",
+  budget: ""
+};
 
 const AGENT_LABELS = {
   flight_agent: "✈️ Flight Agent",
@@ -10,8 +19,88 @@ const AGENT_LABELS = {
   itinerary_agent: "🗓️ Itinerary Agent"
 };
 
+const CONSTRAINT_LABELS = {
+  destination: "📍 Destination",
+  origin: "🛫 Origin",
+  duration: "⏱️ Duration",
+  budget: "💰 Budget",
+  travel_style: "🎒 Style"
+};
+
 function setPrompt(text) {
-  document.getElementById("userInput").value = text;
+  const input = document.getElementById("userInput");
+  input.value = text;
+  input.focus();
+}
+
+function resetSession() {
+  currentThreadId = null;
+  localStorage.removeItem("travel_thread_id");
+  latestAnswerMarkdown = "";
+  waitingForApproval = false;
+  currentTabData = { plan: "", flight: "", hotel: "", weather: "", budget: "" };
+
+  document.getElementById("userInput").value = "";
+  document.getElementById("workflowSection").classList.add("hidden");
+  document.getElementById("resultSection").classList.add("hidden");
+  document.getElementById("approvalSection").classList.add("hidden");
+  document.getElementById("loadingSection").classList.add("hidden");
+  hideError();
+  document.getElementById("userInput").focus();
+}
+
+function startLoadingProgress(mode = "draft") {
+  const loadingSection = document.getElementById("loadingSection");
+  const loadingTitle = document.getElementById("loadingTitle");
+  const loadingSubtitle = document.getElementById("loadingSubtitle");
+  const loadingTimer = document.getElementById("loadingTimer");
+  const steps = document.querySelectorAll("#pipelineSteps .pipeline-step");
+
+  if (mode === "approval") {
+    loadingTitle.textContent = "Finalizing your travel plan...";
+    loadingSubtitle.textContent = "Applying your review and polishing the 7-section itinerary.";
+  } else {
+    loadingTitle.textContent = "Orchestrating specialist agents...";
+    loadingSubtitle.textContent = "Supervisor is validating your request and routing tasks.";
+  }
+
+  let seconds = 0;
+  let activeStep = mode === "approval" ? 3 : 0;
+  loadingTimer.textContent = "0s";
+
+  steps.forEach((el, idx) => {
+    el.classList.toggle("active", idx === activeStep);
+    el.classList.toggle("done", idx < activeStep);
+  });
+
+  loadingSection.classList.remove("hidden");
+  loadingSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  clearInterval(loadingTimerInterval);
+  clearInterval(loadingStepInterval);
+
+  loadingTimerInterval = setInterval(() => {
+    seconds += 1;
+    loadingTimer.textContent = `${seconds}s`;
+  }, 1000);
+
+  if (mode === "draft") {
+    loadingStepInterval = setInterval(() => {
+      if (activeStep < steps.length - 1) {
+        activeStep += 1;
+        steps.forEach((el, idx) => {
+          el.classList.toggle("active", idx === activeStep);
+          el.classList.toggle("done", idx < activeStep);
+        });
+      }
+    }, 3500);
+  }
+}
+
+function stopLoadingProgress() {
+  clearInterval(loadingTimerInterval);
+  clearInterval(loadingStepInterval);
+  document.getElementById("loadingSection").classList.add("hidden");
 }
 
 function setLoading(isLoading, mode = "draft") {
@@ -31,6 +120,12 @@ function setLoading(isLoading, mode = "draft") {
   } else {
     btnText.classList.remove("hidden");
     btnLoader.classList.add("hidden");
+  }
+
+  if (isLoading) {
+    startLoadingProgress(mode);
+  } else {
+    stopLoadingProgress();
   }
 }
 
@@ -60,6 +155,7 @@ function showWorkflow(data) {
   const reasoning = document.getElementById("supervisorReasoning");
   const chips = document.getElementById("agentChips");
   const guardrailBadge = document.getElementById("guardrailBadge");
+  const constraintsRow = document.getElementById("constraintsRow");
 
   reasoning.textContent = data.supervisor_reasoning || "Supervisor routing completed.";
   chips.innerHTML = "";
@@ -70,6 +166,24 @@ function showWorkflow(data) {
     chip.textContent = AGENT_LABELS[agent] || agent;
     chips.appendChild(chip);
   });
+
+  // Render extracted trip constraints if available
+  const constraints = data.trip_constraints || {};
+  constraintsRow.innerHTML = "";
+  let hasConstraints = false;
+
+  Object.entries(CONSTRAINT_LABELS).forEach(([key, label]) => {
+    const val = constraints[key];
+    if (val && String(val).trim()) {
+      hasConstraints = true;
+      const pill = document.createElement("span");
+      pill.className = "constraint-pill";
+      pill.textContent = `${label}: ${val}`;
+      constraintsRow.appendChild(pill);
+    }
+  });
+
+  constraintsRow.classList.toggle("hidden", !hasConstraints);
 
   if (data.guardrail_allowed === false) {
     guardrailBadge.textContent = "Guardrail blocked";
@@ -82,17 +196,50 @@ function showWorkflow(data) {
   section.classList.remove("hidden");
 }
 
-function showResult(answer, threadId, isDraft = false) {
+function switchTab(tabKey, btnEl) {
+  const resultBox = document.getElementById("resultBox");
+  document.querySelectorAll("#resultTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+  if (btnEl) {
+    btnEl.classList.add("active");
+  }
+  renderMarkdown(resultBox, currentTabData[tabKey] || "No details available for this section.");
+}
+
+function showResult(answer, threadId, isDraft = false, data = {}) {
   latestAnswerMarkdown = answer || "";
+  currentTabData = {
+    plan: latestAnswerMarkdown,
+    flight: data.flight_results || "",
+    hotel: data.hotel_results || "",
+    weather: data.weather_results || "",
+    budget: data.budget_results || ""
+  };
 
   const resultSection = document.getElementById("resultSection");
   const resultBox = document.getElementById("resultBox");
   const threadInfo = document.getElementById("threadInfo");
   const resultTitle = document.getElementById("resultTitle");
+  const resultTabs = document.getElementById("resultTabs");
+
+  const hasSpecialistTabs = Boolean(
+    currentTabData.flight || currentTabData.hotel || currentTabData.weather || currentTabData.budget
+  );
+  resultTabs.classList.toggle("hidden", !hasSpecialistTabs);
+
+  document.getElementById("tabFlight").classList.toggle("hidden", !currentTabData.flight);
+  document.getElementById("tabHotel").classList.toggle("hidden", !currentTabData.hotel);
+  document.getElementById("tabWeather").classList.toggle("hidden", !currentTabData.weather);
+  document.getElementById("tabBudget").classList.toggle("hidden", !currentTabData.budget);
+
+  const firstTabBtn = resultTabs.querySelector(".tab-btn");
+  document.querySelectorAll("#resultTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+  if (firstTabBtn) {
+    firstTabBtn.classList.add("active");
+  }
 
   renderMarkdown(resultBox, latestAnswerMarkdown);
   threadInfo.textContent = `Thread ID: ${threadId}`;
-  resultTitle.textContent = isDraft ? "Draft Travel Plan" : "Your Final AI Travel Plan";
+  resultTitle.textContent = isDraft ? "Draft Travel Plan (Awaiting Approval)" : "Your Final AI Travel Plan";
   resultSection.classList.remove("hidden");
 
   resultSection.scrollIntoView({
@@ -120,7 +267,7 @@ async function sendMessage() {
   hideError();
 
   if (waitingForApproval) {
-    showError("Please approve or revise the current draft before starting another plan.");
+    showError("Please approve or revise the current draft before starting another plan (or click '+ New Trip').");
     return;
   }
 
@@ -158,11 +305,11 @@ async function sendMessage() {
     showWorkflow(data);
 
     if (data.requires_approval) {
-      showResult(data.itinerary || data.answer, data.thread_id, true);
+      showResult(data.itinerary || data.answer, data.thread_id, true, data);
       showApproval(data);
     } else {
       hideApproval();
-      showResult(data.answer, data.thread_id, false);
+      showResult(data.answer, data.thread_id, false, data);
     }
   } catch (error) {
     showError(error.message);
@@ -211,7 +358,7 @@ async function submitApproval(approved) {
 
     showWorkflow(data);
     hideApproval();
-    showResult(data.answer, data.thread_id, false);
+    showResult(data.answer, data.thread_id, false, data);
   } catch (error) {
     showError(error.message);
   } finally {
@@ -244,10 +391,17 @@ function copyResult() {
 
 function downloadPDF() {
   const pdfContent = document.getElementById("pdfContent");
+  const resultBox = document.getElementById("resultBox");
 
   if (!latestAnswerMarkdown || !pdfContent) {
     showError("No travel plan available to download.");
     return;
+  }
+
+  // Ensure full plan is rendered in PDF even if user is viewing a specialist tab
+  const firstTabBtn = document.querySelector("#resultTabs .tab-btn");
+  if (firstTabBtn && !firstTabBtn.classList.contains("active")) {
+    switchTab("plan", firstTabBtn);
   }
 
   const downloadBtn = document.querySelector(".download-btn");
@@ -257,7 +411,7 @@ function downloadPDF() {
 
   const options = {
     margin: 0.5,
-    filename: "ai-travel-plan.pdf",
+    filename: "tripmate-ai-travel-plan.pdf",
     image: {
       type: "jpeg",
       quality: 0.98
@@ -297,3 +451,13 @@ document.addEventListener("keydown", function(event) {
     sendMessage();
   }
 });
+
+// Check API health on load
+fetch("/health")
+  .then((res) => res.ok ? res.json() : Promise.reject())
+  .then(() => {
+    document.getElementById("healthText").textContent = "Online";
+  })
+  .catch(() => {
+    document.getElementById("healthText").textContent = "Reconnecting";
+  });
