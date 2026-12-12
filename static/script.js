@@ -263,6 +263,19 @@ function hideApproval() {
   document.getElementById("approvalFeedback").value = "";
 }
 
+async function parseApiResponse(response) {
+  const rawText = await response.text();
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const statusLabel = response.status ? `HTTP ${response.status}` : "Network error";
+    throw new Error(
+      `Server returned an unexpected non-JSON response (${statusLabel}). ` +
+      `The request may have timed out or the server is restarting — please try again.`
+    );
+  }
+}
+
 async function sendMessage() {
   hideError();
 
@@ -293,7 +306,7 @@ async function sendMessage() {
       })
     });
 
-    const data = await response.json();
+    const data = await parseApiResponse(response);
 
     if (!response.ok || !data.success) {
       throw new Error(data.error || "Something went wrong.");
@@ -350,7 +363,7 @@ async function submitApproval(approved) {
       })
     });
 
-    const data = await response.json();
+    const data = await parseApiResponse(response);
 
     if (!response.ok || !data.success) {
       throw new Error(data.error || "Could not resume the travel workflow.");

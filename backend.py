@@ -64,6 +64,8 @@ GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 llm = ChatGroq(
     model=GROQ_MODEL,
     api_key=GROQ_API_KEY,
+    timeout=25,
+    max_retries=1,
 )
 
 # =========================
@@ -401,7 +403,8 @@ def hotel_agent(state: TravelState):
 # Weather Agent - original behavior kept
 # =========================
 def weather_agent(state: TravelState):
-    city = extract_destination(
+    constraints = state.get("trip_constraints") or {}
+    city = str(constraints.get("destination") or "").strip() or extract_destination(
         state["user_query"]
     )
 
