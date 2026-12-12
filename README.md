@@ -1,87 +1,212 @@
-# Multi-Agent-System-using-LangGraph-MCP-Supervisor-Guardrails-HITL
+<div align="center">
 
-A demo multi-agent system that uses LangGraph and MCP to implement a travel-planning assistant with a Supervisor, input Guardrails, and Human-In-The-Loop (HITL) approval flows. The project includes a FastAPI frontend, example MCP server, and client helpers to demonstrate how agents, supervisors, and guardrails can be composed into a safe, reviewable planning pipeline.
+# ✈️ TripMate AI (`TravelMate-AI`)
 
-Key ideas:
-- Multi-agent coordination using LangGraph and MCP
-- Supervisor agent to manage complex workflows
-- Input guardrails to validate user requests
-- Human-in-the-loop approval for generated plans
+**A Multi-Agent AI Travel Planner powered by LangGraph, Model Context Protocol (MCP), Supervisor Routing, Input Guardrails, and Human-in-the-Loop (HITL) Approval**
 
-Contents
-- `app.py`: FastAPI web frontend and API endpoints
-- `backend.py`: core agent orchestration / travel-planner logic
-- `mcp_client.py`: client helpers to interact with the MCP server
-- `custom_weather_mcp_server.py`: example MCP server for weather checks
-- `templates/`, `static/`: frontend UI assets (HTML, JS, CSS)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.136-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.2-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
+[![Groq](https://img.shields.io/badge/Groq-Llama%203.3%2070B-F55036?style=for-the-badge)](https://groq.com/)
+[![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-6E40C9?style=for-the-badge)](https://modelcontextprotocol.io/)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License](https://img.shields.io/badge/License-See%20LICENSE-lightgrey?style=for-the-badge)](LICENSE)
 
-Features
-- Interactive web UI for sending travel planning prompts
-- Endpoint for drafting travel plans and separate approval endpoint
-- Example MCP server demonstrating domain adapters (weather, checkpoints)
+</div>
 
-Prerequisites
-- Python 3.10+ (recommended)
-- Git (to clone the repo)
-- A virtual environment tool (venv) or similar
+---
 
-Quick start (Windows)
+## 🌟 Overview
 
-1. Create and activate a virtual environment
+**TripMate AI** is an end-to-end, production-ready multi-agent travel planning application. Rather than relying on a single monolithic prompt, it orchestrates specialized AI agents through a **LangGraph `StateGraph`** backed by **MCP (Model Context Protocol)** tools, **PostgreSQL checkpointing**, and an interactive **FastAPI** web interface.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1    # PowerShell
+Users enter a natural-language travel request (e.g., *"Plan a complete 7-day Japan trip from Bangladesh under 2 lakhs"*), watch the **Supervisor Agent** validate and route the request to only the relevant specialists, review the **draft itinerary** at a **Human-in-the-Loop** pause point, and either approve or request revisions before generating a polished, downloadable PDF travel plan.
+
+---
+
+## ✨ Key Features
+
+- **🛡️ Input Guardrail** — Automatically screens incoming prompts to ensure they are travel-related and safe, gracefully blocking off-topic or harmful requests.
+- **🧠 Dynamic Supervisor Routing** — Extracts structured trip constraints (`destination`, `origin`, `duration`, `budget`, `travel_style`, `special_preferences`) and selects only the specialist agents required for the query.
+- **🔌 Multi-Server MCP Integration** — Connects to three independent MCP servers via `langchain-mcp-adapters`:
+  - **Tavily MCP** (`streamable_http`) for live hotel & destination web search (with DuckDuckGo fallback).
+  - **AviationStack MCP** (`stdio` via `uvx`) for airport and airline data (with built-in mock fallback).
+  - **Custom Weather MCP** (`stdio`, `custom_weather_mcp_server.py`) using **Open-Meteo** for real-time weather and hourly forecasts (no API key required).
+- **⏸️ Human-in-the-Loop (HITL) Approval** — Pauses graph execution using LangGraph `interrupt()` so the user can review the draft itinerary, approve it, or submit revision feedback before the final plan is generated.
+- **💾 Persistent State Checkpointing** — Uses `PostgresSaver` (`langgraph-checkpoint-postgres`) when `DATABASE_URL` is provided, and automatically falls back to `MemorySaver` for local development.
+- **🎨 Modern Web UI** — Clean FastAPI + Jinja2 frontend featuring quick-start prompts, live supervisor execution chips, Markdown rendering (`marked.js`), one-click clipboard copy, and **PDF export** (`html2pdf.js`).
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart TD
+    U[User Query via FastAPI UI] --> S[Supervisor Agent<br/>Guardrail + Constraint Extraction + Routing]
+    S -->|Blocked| GB[Guardrail Blocked]
+    GB --> END1([Return Rejection])
+
+    S -->|Allowed| R{Dynamic Agent Router}
+    R --> F[✈️ Flight Agent<br/>AviationStack MCP]
+    R --> H[🏨 Hotel Agent<br/>Tavily MCP / DDG]
+    R --> W[🌦️ Weather Agent<br/>Open-Meteo MCP]
+    R --> B[💰 Budget Agent<br/>Feasibility & Cost Analysis]
+
+    F --> I[🗓️ Itinerary Agent<br/>Draft Synthesis]
+    H --> I
+    W --> I
+    B --> I
+
+    I --> HITL[👤 Human Approval<br/>LangGraph interrupt]
+    HITL -->|Approve or Revise| FA[✨ Final Agent<br/>7-Section Polished Plan]
+    FA --> END2([Return Final Plan & PDF Export])
 ```
 
-2. Install dependencies
+---
+
+## 📁 Project Structure
+
+```text
+TravelMate-AI/
+├── app.py                         # FastAPI server, routes, and static/template mounting
+├── backend.py                     # LangGraph StateGraph, supervisor, agents, HITL & checkpointer
+├── mcp_client.py                  # MultiServerMCPClient setup & fallbacks (Tavily, AviationStack, Weather)
+├── custom_weather_mcp_server.py   # Custom FastMCP stdio server powered by Open-Meteo APIs
+├── templates/
+│   └── index.html                 # Web UI layout (planner, workflow chips, HITL review, PDF export)
+├── static/
+│   ├── script.js                  # Frontend state management, API calls, Markdown & PDF rendering
+│   └── style.css                  # Responsive glassmorphic styling
+├── Dockerfile                     # Container image (python:3.11-slim, port 8000)
+├── requirements.txt               # Pinned Python dependencies
+├── demo.excalidraw                # Architecture diagram source
+└── LICENSE                        # Repository license
+```
+
+---
+
+## ⚙️ Environment Variables
+
+Create a `.env` file in the project root (never commit `.env` to Git):
+
+| Variable | Required | Description |
+| :--- | :---: | :--- |
+| `GROQ_API_KEY` | **Yes** | Groq API key for `llama-3.3-70b-versatile` |
+| `DATABASE_URL` | Optional | PostgreSQL connection string for persistent LangGraph checkpoints (falls back to in-memory `MemorySaver` if omitted) |
+| `TAVILY_API_KEY` | Optional | Tavily API key for live hotel search (falls back to DuckDuckGo if omitted) |
+| `AVIATION_STACK_API_KEY` | Optional | AviationStack API key for live airport/airline MCP data (also accepts `AVIATIONSTACK_API_KEY`; falls back to mock data if omitted) |
+| `OPENWEATHER_API_KEY` | Optional | Passed to the weather MCP subprocess environment if needed (the included Open-Meteo server works without a key) |
+
+Example `.env`:
+
+```env
+GROQ_API_KEY=gsk_your_groq_api_key
+DATABASE_URL=postgresql://user:password@host:5432/dbname?sslmode=require
+TAVILY_API_KEY=tvly_your_tavily_key
+AVIATION_STACK_API_KEY=your_aviationstack_key
+```
+
+---
+
+## 🚀 Local Quick Start
+
+### Option 1: Python Virtual Environment
+
+1. **Clone the repository**
+
+```bash
+git clone https://github.com/akshaanxh/TravelMate-AI.git
+cd TravelMate-AI
+```
+
+2. **Create and activate a virtual environment**
 
 ```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+3. **Install dependencies**
+
+```bash
 pip install -r requirements.txt
 ```
 
-3. Run the FastAPI app (development)
+4. **Configure `.env`** with at least `GROQ_API_KEY`.
 
-```powershell
-# option A (run module)
-python app.py
+5. **Start the server**
 
-# option B (uvicorn)
+```bash
 uvicorn app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-4. Open the web UI
+6. Open **http://127.0.0.1:8000** in your browser.
 
-Visit http://127.0.0.1:8000 in your browser to use the TripMate frontend.
+---
 
-Running the MCP server (example)
-- The repository includes `custom_weather_mcp_server.py` as an example MCP server. Run it in a separate terminal if you want to experiment with custom adapters used by the demo.
+### Option 2: Docker
 
-```powershell
-# start example MCP server (if needed)
-python custom_weather_mcp_server.py
+```bash
+docker build -t tripmate-ai .
+docker run -p 8000:8000 --env-file .env tripmate-ai
 ```
 
-API Endpoints
-- `POST /api/travel` — create or resume a travel planning thread. JSON: `{ "message": "<user prompt>", "thread_id": "optional-thread-id" }`
-- `POST /api/travel/approve` — approve or request revisions for a draft. JSON: `{ "thread_id": "<id>", "approved": true|false, "feedback": "optional" }`
-- `GET /health` — basic health check and features list
+Then visit **http://localhost:8000**.
 
-Configuration & environment
-- Secrets and API keys are not included in the repo. Use environment variables or a `.env` file for any required keys consumed by `langgraph`, `langchain`, or other adapters.
+---
 
-Development notes
-- The project keeps synchronous convenience wrappers in `backend.py` while running an async FastAPI server — `nest_asyncio` is applied in `app.py` to allow the sync helpers to call async MCP helpers.
-- Tests are not included; to experiment, interact with the web UI or call the API endpoints directly.
+## 🔌 API Reference
 
-Contributing
-- Contributions are welcome. Please open issues or pull requests for bug fixes, documentation improvements, or new adapter examples.
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Serves the TripMate AI web interface |
+| `GET` | `/health` | Health check returning service status and enabled features |
+| `POST` | `/api/travel` | Starts a travel planning run; returns draft itinerary and `thread_id` |
+| `POST` | `/api/travel/approve` | Resumes a paused `thread_id` with approval or revision feedback |
 
-License
-- This repository follows the license in the `LICENSE` file.
+<details>
+<summary>Example Request & Response Payloads</summary>
 
-Acknowledgements
-- Built as a demonstration of LangGraph + MCP patterns with supervisor and guardrail concepts.
+**`POST /api/travel`**
+```json
+{
+  "message": "Plan a 5-day Dubai trip from Dhaka with flights, hotels and sightseeing.",
+  "thread_id": null
+}
+```
 
-Contact
-- For questions or suggestions, open an issue or contact the repository owner.
+**`POST /api/travel/approve`**
+```json
+{
+  "thread_id": "user_a1b2c3d4...",
+  "approved": false,
+  "feedback": "Reduce hotel budget and add a free afternoon for shopping."
+}
+```
+
+</details>
+
+---
+
+## 🌐 Hosting & Deployment
+
+TripMate AI includes a production `Dockerfile` exposing port `8000` (`uvicorn app:app --host 0.0.0.0 --port 8000`), making it easy to deploy on any container-friendly platform:
+
+- **Render** (Web Service via Docker + managed Render PostgreSQL for `DATABASE_URL`)
+- **Railway** / **Fly.io** / **Google Cloud Run** (Docker deploy with `GROQ_API_KEY` set in environment secrets)
+- **Hugging Face Spaces** (Docker Space on port `7860` or `8000` via `app_port: 8000` in Space metadata)
+
+> **Note:** Because `backend.py` validates `GROQ_API_KEY` at import time, make sure `GROQ_API_KEY` is configured in your hosting provider's environment variables before starting the container.
+
+---
+
+## 📄 License
+
+Distributed under the terms specified in the [`LICENSE`](LICENSE) file.
